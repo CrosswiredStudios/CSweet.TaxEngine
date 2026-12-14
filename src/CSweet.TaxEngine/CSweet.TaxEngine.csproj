@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Offline, deterministic verification of C-Sweet numeric tax review packets.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Condition="'$(UseLocalFilingProjects)' == 'true'" Include="../../../CSweet.TaxFiling.Contracts/src/CSweet.TaxFiling.Contracts/CSweet.TaxFiling.Contracts.csproj" />
+    <PackageReference Condition="'$(UseLocalFilingProjects)' != 'true'" Include="CSweet.TaxFiling.Contracts" Version="0.1.0" />
+    <EmbeddedResource Include="Editions/*.json;Editions/*.csv" />
+  </ItemGroup>
+</Project>

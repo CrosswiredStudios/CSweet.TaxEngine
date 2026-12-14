@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/CSweet.TaxEngine/CSweet.TaxEngine.csproj" />
+  <Project Path="tests/Engine.Tests/Engine.Tests.csproj" />
+</Solution>
