@@ -10,7 +10,7 @@ This library runs on the submitting device and independently inside the selected
 
 ## Shared calculations
 
-`src/CSweet.TaxEngine.Calculations` is a separate .NET library. Its `Itemization.Calculate` accepts reviewed edition parameters and personal amounts. It returns federal and California worksheet values without reading a case, opening a document, choosing a filing destination or making a network call. The older service validator above has a separate format and scope.
+`src/CSweet.TaxEngine.Calculations` is a separate .NET library. Its `Itemization.Calculate` accepts reviewed edition parameters and personal amounts. It returns federal and California worksheet values without reading a case, opening a document, choosing a filing destination or making a network call. Version 0.2.0 also provides `BankInterest.Calculate` for personal 1099-INT box 1 income and box 4 withholding plus `BankInterest.Credit` to apply the investment limit and both EIC table lookups in the supported range. The older service validator above has a separate format and scope.
 
 The canonical source lives here. TaxPrep and the Finance client each build a matching source copy so that either repository works without a sibling checkout or a private package feed. Edit the canonical library and its tests first. Update the version for each release. Run the following commands with the two consumer paths, review and commit the generated changes in each consumer, and run the annual checks there.
 

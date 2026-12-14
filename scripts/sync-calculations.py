@@ -4,7 +4,7 @@ from pathlib import Path
 
 PACKAGE = "CSweet.TaxEngine.Calculations"
 SOURCE = Path(__file__).resolve().parents[1] / "src" / PACKAGE
-FILES = (PACKAGE + ".csproj", "Itemization.cs")
+FILES = (PACKAGE + ".csproj", "Itemization.cs", "BankInterest.cs")
 
 
 def sync(repo, write):
