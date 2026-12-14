@@ -6,5 +6,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/CSweet.TaxEngine/CSweet.TaxEngine.csproj" />
+    <ProjectReference Include="../../src/CSweet.TaxEngine.Calculations/CSweet.TaxEngine.Calculations.csproj" />
   </ItemGroup>
 </Project>

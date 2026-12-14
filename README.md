@@ -8,6 +8,21 @@ This library runs on the submitting device and independently inside the selected
 - `Rules.Check` parses allowlisted numeric fields, reconciles 1040 and 1065 schedules and K-1 allocations, recomputes ordinary income tax, checks selected family and payroll lines, reviews additional schedules and ties states to the federal numbers. California resident and regular LLC computations get additional checks. Other worksheet totals require independent review. An inconsistent or unsupported case must be resolved locally.
 - `CheckedDraft.Consent` binds the exact lines to a specific operator, account, server-assigned submission, case and federal parent. The digest is a comparison value. It cannot authenticate a taxpayer.
 
+## Shared calculations
+
+`src/CSweet.TaxEngine.Calculations` is a separate .NET library. Its `Itemization.Calculate` accepts reviewed edition parameters and personal amounts. It returns federal and California worksheet values without reading a case, opening a document, choosing a filing destination or making a network call. The older service validator above has a separate format and scope.
+
+The canonical source lives here. TaxPrep and the Finance client each build a matching source copy so that either repository works without a sibling checkout or a private package feed. Edit the canonical library and its tests first. Update the version for each release. Run the following commands with the two consumer paths, review and commit the generated changes in each consumer, and run the annual checks there.
+
+```sh
+dotnet test tests/Engine.Tests -c Release
+dotnet pack src/CSweet.TaxEngine.Calculations -c Release
+python scripts/sync-calculations.py ../CSweet.Agent.Finance.TaxPrep ../csweet --write
+python scripts/sync-calculations.py ../CSweet.Agent.Finance.TaxPrep ../csweet
+```
+
+Thresholds and percentages come from TaxPrep's reviewed annual rules. The client regenerates annual constants and independently checks the inputs before mapping any forms.
+
 ## Annual review
 
 The edition inputs under `src/CSweet.TaxEngine/Editions` are a checked snapshot of the [TaxPrep rules](https://github.com/CrosswiredStudios/CSweet.Agent.Finance.TaxPrep) and [Finance form mapping](https://github.com/CrosswiredStudios/C-Sweet). Compare local checkouts before release.
