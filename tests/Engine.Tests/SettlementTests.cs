@@ -1,0 +1,95 @@
+using CSweet.TaxEngine;
+using CSweet.TaxFiling.Contracts;
+
+public class SettlementTests
+{
+    private const string Wages = "1040 status=2 1a=60000 1z=60000 2b=0 8=0 9=60000 10=0 11a=60000 11b=60000 12e=31500 13b=0 14=31500 15=28500 16=2946 18=2946 19=0 21=0 22=2946 23=0 24=2946 25a=6000 25b=0 25c=0 25d=6000 26=0 28=0 27a=0 32=0 33=6000 34=3054";
+    private const string State = "CSWEET-STATE/1 CA resident california STATE federal=60000 sub=0 add=0 agi=60000 deduction=11412 basis=48588 regular=750 credits=306 health=0 other=0 tax=444 paid=1800 over=1356 due=0 wages=60000 withheld=1800 dependents=0 taxpayers=2";
+    private static readonly ReviewEdition Edition = Rules.Editions.Single(x => x.Year == 2025);
+    private static readonly ReviewPacket Packet = new(2025, Edition.Hash, [Wages], State);
+
+    [Fact]
+    public void RejectsCrossYearPacketsAndBalancedButFalseRefunds()
+    {
+        Assert.True(Rules.Check(Packet).Joint);
+        Assert.True(Rules.Supports(2025, Edition.Hash));
+        Assert.False(Rules.Supports(2026, Edition.Hash));
+        Assert.False(Rules.Supports(2024, Edition.Hash));
+        Assert.True(Rules.SupportsJurisdiction(2025, "US"));
+        Assert.True(Rules.SupportsJurisdiction(2025, "CA"));
+        Assert.False(Rules.SupportsJurisdiction(2025, "NV"));
+        Assert.True(Rules.SupportsJurisdiction(2026, "NV"));
+        foreach (var bad in new[] { Packet with { Year = 2026 }, Packet with { Edition = Rules.Hash },
+            Packet with { Year = 2026, Edition = Rules.Hash }, Packet with { Federal = [Wages + " 24a=2946"] },
+            Packet with { Federal = [Wages.Replace("2946", "2945").Replace("3054", "3055")] },
+            Packet with { Federal = [Wages.Replace("27a=0 32=0 33=6000 34=3054", "27a=6500 32=6500 33=12500 34=9554")] },
+            Packet with { Federal = [Wages.Replace("32=0 33=6000 34=3054", "31=2 32=2 33=6002 34=3056")] },
+            Packet with { State = State.Replace("credits=306", "credits=307").Replace("444", "443").Replace("1356", "1357") },
+            Packet with { State = State.Replace("CA ", "NV ") }, Packet with { State = State.Replace("withheld=1800", "withheld=1700") },
+            Packet with { State = "CSWEET-STATE/1 CA resident reviewed STATE tax=0 paid=0 over=0 due=0" } })
+            Assert.Throws<InvalidDataException>(() => Rules.Check(bad));
+    }
+
+    [Fact]
+    public void BindsHeaderMarkerFooterAndNumericProjection()
+    {
+        var reply = $"""
+            # 2025 form drafts · personal 2025
+            Tax rules · 2025 revision {Edition.Revision} · {Edition.Hash}
+            CA-W2/1 local-private-fixture
+            ```text
+            CSWEET-2025/1
+            {Wages}
+            END
+            ```
+            ## State worksheet · CA
+            {State}
+            End of review · personal 2025 · 1 state worksheets
+            """;
+        Assert.Equal(Rules.Check(Packet), Rules.Check(DraftReader.Project(reply, "CA")));
+        Assert.Null(DraftReader.Project(reply, "US").State);
+        foreach (var change in new[] { reply.Replace("# 2025", "# 2026"), reply.Replace(Edition.Hash, Rules.Hash),
+            reply.Replace("personal 2025", "personal 2026"), reply.Replace("CSWEET-2025", "CSWEET-2026"),
+            reply.Replace("CA-W2/1", "CSWEET-2026/1"), reply.Replace(Wages, Wages + " name=1"),
+            reply.Replace(State, State + "\n" + State), reply.Replace(State, State.Replace("CA ", "NV ")) })
+            Assert.Throws<InvalidDataException>(() => DraftReader.Project(change, "CA"));
+    }
+
+    [Fact]
+    public void PartnershipRevenueAndAllocationsMustReachTheCorrectStateReturn()
+    {
+        const string entity = "1065 1a=30000 1b=0 1c=30000 2=0 3=30000 7=0 8=30000 10=0 16c=0 22=10000 23=20000 K1=20000 K4c=0 9=0 11=0 12=0 13=10000 14=0 15=0 17=0 18=0 19=0 20=0 21=0 K4a=0 K4b=0";
+        const string first = "K1 1=12000 4c=0 4a=0 4b=0", second = "K1 1=8000 4c=0 4a=0 4b=0";
+        const string state = "CSWEET-STATE/1 CA nexus llc STATE revenue=30000 annual=800 fee=0 tax=800 paid=800 over=0 due=0";
+        var packet = Packet with { Federal = [entity, first, second], State = state };
+        Assert.Equal("1065", Rules.Check(packet).Form);
+        Assert.Throws<InvalidDataException>(() => Rules.Check(packet with { State = state.Replace("30000", "29000") }));
+        Assert.Throws<InvalidDataException>(() => Rules.Check(packet with { Federal = [entity, second, second] }));
+        Assert.Throws<InvalidDataException>(() => Rules.Check(packet with { Federal = [entity.Replace(" 13=10000", ""), first, second] }));
+    }
+
+    [Fact]
+    public void ReconcileGenerated2025AgentPacketsWhenProvided()
+    {
+        if (Environment.GetEnvironmentVariable("CSWEET_TEST_PACKET_2025_DIR") is not { Length: > 0 } directory) return;
+        var inputs = Directory.EnumerateFiles(directory, "forms-*25.txt")
+            .Where(file => File.ReadAllText(file).Contains("CSWEET-2025/1")).ToArray();
+        foreach (string required in new[] { "wages25", "family25", "north25", "south25", "ocr-bank25",
+            "ocr-estimates25", "ocr-earnings25", "negative-llc25", "high-cents25", "loss-official25" })
+            Assert.Contains(inputs, f => Path.GetFileName(f) == $"forms-{required}.txt");
+        foreach (string path in inputs)
+        {
+            var reply = File.ReadAllText(path);
+            try
+            {
+                var us = DraftReader.Project(reply, "US");
+                var ca = DraftReader.Project(reply, "CA");
+                Assert.Equal(2025, us.Year);
+                Assert.Equal("CA", Rules.Check(ca).Jurisdiction);
+                Assert.Equal(Rules.Check(us).FederalDigest, Rules.Check(ca).FederalDigest);
+                Assert.DoesNotContain("CA-", System.Text.Json.JsonSerializer.Serialize(ca));
+            }
+            catch (InvalidDataException e) { throw new InvalidDataException(Path.GetFileName(path), e); }
+        }
+    }
+}

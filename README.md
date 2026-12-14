@@ -1,8 +1,8 @@
 # CSweet.TaxEngine
 
-Version 0.1.0 · .NET 10 · synthetic simulation only
+Version 0.2.0 · .NET 10 · synthetic simulation only
 
-This library runs on the submitting device and independently inside the selected filing service. It verifies the numeric review format from TaxPrep 0.12.0. It cannot certify a return's completeness, legal eligibility, identity, authorization or readiness for filing.
+This library runs on the submitting device and independently inside the selected filing service. It verifies the numeric review format from TaxPrep 0.28.0. It cannot certify a return's completeness, legal eligibility, identity, authorization or readiness for filing.
 
 - `DraftReader.Project` checks the annual edition, draft boundaries and selected state. It drops the private narrative, agent messages, aliases and unselected state data.
 - `Rules.Check` parses allowlisted numeric fields, reconciles 1040 and 1065 schedules and K-1 allocations, recomputes ordinary income tax, checks selected family and payroll lines, reviews additional schedules and ties states to the federal numbers. California resident and regular LLC computations get additional checks. Other worksheet totals require independent review. An inconsistent or unsupported case must be resolved locally.
@@ -10,7 +10,7 @@ This library runs on the submitting device and independently inside the selected
 
 ## Shared calculations
 
-`src/CSweet.TaxEngine.Calculations` is a separate .NET library. Its `Itemization.Calculate` accepts reviewed edition parameters and personal amounts. It returns federal and California worksheet values without reading a case, opening a document, choosing a filing destination or making a network call. Version 0.2.0 also provides `BankInterest.Calculate` for personal 1099-INT box 1 income and box 4 withholding plus `BankInterest.Credit` to apply the investment limit and both EIC table lookups in the supported range. The older service validator above has a separate format and scope.
+`src/CSweet.TaxEngine.Calculations` is a separate .NET library. Its `Itemization.Calculate` accepts reviewed edition parameters and personal amounts. It returns federal and California worksheet values without reading a case, opening a document, choosing a filing destination or making a network call. Version 0.2.0 also provides `BankInterest.Calculate` for personal 1099-INT box 1 income and box 4 withholding plus `BankInterest.Credit` to apply the investment limit and both EIC table lookups in the supported range. The service validator above has a separate format and scope.
 
 The canonical source lives here. TaxPrep and the Finance client each build a matching source copy so that either repository works without a sibling checkout or a private package feed. Edit the canonical library and its tests first. Update the version for each release. Run the following commands with the two consumer paths, review and commit the generated changes in each consumer, and run the annual checks there.
 
@@ -33,7 +33,11 @@ dotnet test -c Release
 dotnet pack src/CSweet.TaxEngine -c Release
 ```
 
-Use `--write` only after checking revised official sources, calculation changes and fixtures. The active 2026 edition uses the [federal tax table](https://www.irs.gov/pub/irs-pdf/p1040.pdf), [California tax table](https://www.ftb.ca.gov/forms/2026/2026-540-taxtable.pdf) and [California rate schedules](https://www.ftb.ca.gov/forms/2026/2026-540-tax-rate-schedules.pdf). Inspect its embedded sources for additional programs. In a new year add the reviewed field schema and rules, tests, supported-year routing and versioned packets. Keep historical rules for replay. Never infer support for a new year from the calendar.
+Use `--write` only after checking revised official sources, calculation changes and fixtures. `Editions/Layouts.json` selects a reviewed flow, additional deduction line, state scope and optional state fields for each year. The importer checks all configured years and table fingerprints against the two source repositories. The 2025 settlement flow supports federal and California numeric reconciliation for the reviewed personal and regular LLC cases. The 2026 estimate flow keeps the previous worksheet scope and digest semantics. Add a flow and its tests when the arithmetic changes. Never remap a prior year's columns to fit a newer form.
 
-Set `CSWEET_TEST_PACKET_DIR` to the directory produced by Finance's `scripts/Test-TaxEdition.ps1` to verify all eleven agent examples. The default build uses a sibling CSweet.TaxFiling.Contracts checkout. Set `UseLocalFilingProjects=false` to test the 0.1.0 NuGet dependency. The service's release check verifies exact package bytes.
+Use `Rules.Editions`, `Rules.Supports` and `Rules.SupportsJurisdiction` for discovery. The original `Rules.Hash` and `Rules.Revision` remain pinned to 2026. A projection omits local evidence including the W-2 image, payer details, eligibility answers, ownership terms and depreciation history. A positive earned income credit must match a possible published table column. The simulator cannot establish the correct column, eligibility or completeness of attached schedules. Keep the agent interview and independent Finance review.
+
+The 2025 inputs include the [IRS instructions](https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf), [Form 8995](https://www.irs.gov/pub/irs-prior/f8995--2025.pdf) and [California booklet](https://www.ftb.ca.gov/forms/2025/2025-540-booklet.html). The 2026 edition uses the [federal tax table](https://www.irs.gov/pub/irs-pdf/p1040.pdf), [California tax table](https://www.ftb.ca.gov/forms/2026/2026-540-taxtable.pdf) and [California rate schedules](https://www.ftb.ca.gov/forms/2026/2026-540-tax-rate-schedules.pdf). Inspect its embedded sources for additional programs. In a new year add the reviewed field schema and rules, tests, supported-year routing and versioned packets. Keep historical rules for replay. Never infer support for a new year from the calendar.
+
+Set `CSWEET_TEST_PACKET_DIR` to the directory produced by Finance's `scripts/Test-TaxEdition.ps1` to verify the eleven 2026 examples. Set `CSWEET_TEST_PACKET_2025_DIR` to the annual 2025 output directory to replay the synthetic household and business packets through both federal and California projections. The default build uses a sibling CSweet.TaxFiling.Contracts checkout. Set `UseLocalFilingProjects=false` to test the 0.1.0 NuGet dependency. The service's release check verifies exact package bytes.
 

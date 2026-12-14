@@ -1,9 +1,9 @@
 namespace CSweet.TaxEngine;
 
-public static partial class Rules
+internal sealed partial class DraftVerifier
 {
     // Reconcile the numeric draft protocol independently of template rendering.
-    private static void Partnership(Sheet[] sheets)
+    private void Partnership(Sheet[] sheets)
     {
         Sheet? Find(string kind) => sheets.FirstOrDefault(x => x.Kind == kind);
         var entity = Find("1065") ?? throw new InvalidDataException();
@@ -17,6 +17,17 @@ public static partial class Rules
             members.Sum(m => m.Get("1")) != entity.Get("23") || members.Sum(m => m.Get("4c")) != entity.Get("10"))
             throw new InvalidDataException();
         string[] costs = ["9", "11", "12", "13", "14", "15", "17", "18", "19", "20", "21"];
+        if (Settlement)
+        {
+            // Match the supported whole-dollar ordinary-income or loss worksheet.
+            Require(entity.Cost("1a") > entity.Cost("1b") && entity.Get("23") != 0 &&
+                entity.Get("2") == 0 && entity.Get("7") == 0 && entity.Get("10") == 0 &&
+                entity.Get("16c") == 0 && entity.Get("20") == 0 && entity.Get("21") == 0 &&
+                entity.Get("K4a") == 0 && entity.Get("K4b") == 0 &&
+                entity.Values.Values.All(value => value == Round(value, 0)) &&
+                members.All(member => Math.Sign(member.Get("1")) == Math.Sign(entity.Get("23")) &&
+                    member.Get("1") == Round(member.Get("1"), 0) && member.Get("4a") == 0 && member.Get("4b") == 0));
+        }
         if (entity.Has(costs) && costs.Sum(entity.Cost) + entity.Cost("10") + entity.Cost("16c") != entity.Get("22"))
             throw new InvalidDataException();
         foreach (var member in members)
@@ -34,7 +45,7 @@ public static partial class Rules
         Require(entity.Cost("22") >= entity.Cost("10") + entity.Cost("16c"));
     }
 
-    private static void Personal(Sheet[] sheets)
+    private void Personal(Sheet[] sheets)
     {
         Sheet? Find(string kind) => sheets.FirstOrDefault(x => x.Kind == kind);
         var main = Find("1040") ?? throw new InvalidDataException();
@@ -42,12 +53,14 @@ public static partial class Rules
         var income = Find("S1");
         var rentals = sheets.Where(x => x.Kind == "E").ToArray();
         var jobs = sheets.Where(x => x.Kind is "SE-primary" or "SE-spouse").ToArray();
-        if (sheets.Any(x => x.Kind is not ("1040" or "8812" or "S1" or "S2" or "E" or "SE-primary" or "SE-spouse" or "8959" or "8960" or "S1A")) ||
+        if (sheets.Any(x => x.Kind is not ("1040" or "8812" or "S1" or "S2" or "E" or "SE-primary" or "SE-spouse" or "8959" or "8960" or "S1A") &&
+                !(Settlement && x.Kind is "8995" or "S3")) ||
             main.Get("status") is not (1 or 2 or 4 or 5) || main.Get("status") != 2 && Find("SE-spouse") != null ||
             main.Get("1a") != main.Get("1z") || main.Get("9") - main.Get("10") != main.Get("11a") ||
             main.Get("11a") != main.Get("11b") || Math.Max(0, main.Get("11b") - main.Get("14")) != main.Get("15") ||
             main.Get("16") != main.Get("18") || Math.Max(0, main.Get("18") - main.Get("21")) != main.Get("22") ||
-            main.Get("22") + main.Get("23") != main.Get("24a") || main.Get("24c") != main.Get("24a") ||
+            main.Get("22") + main.Get("23") != main.Get(Settlement ? "24" : "24a") ||
+            !Settlement && main.Get("24c") != main.Get("24a") ||
             main.Get("19") != (family?.Get("14") ?? 0) || main.Get("28") != (family?.Zero("27") ?? 0) ||
             family != null && family.Get("1") != main.Get("11b") ||
             main.Get("10") != (income?.Get("26") ?? 0) ||
@@ -56,6 +69,15 @@ public static partial class Rules
             (Find("S2")?.Get("4") ?? 0) != jobs.Sum(x => x.Get("12"))) throw new InvalidDataException();
         CheckIncome(main, income, family, jobs);
         ReconcileAdditional(main, income, Find("S2"), Find("S1A"), Find("8959"), Find("8960"), jobs);
+        if (Settlement)
+            CheckSettlement(main, family, Find("8995"), Find("S3"), income, jobs);
+        else
+            CheckEstimate(main);
+        CheckScheduleE(main, income, rentals);
+    }
+
+    private static void CheckEstimate(Sheet main)
+    {
         if (main.Has("25b", "25c", "25d", "26"))
         {
             decimal payments = main.Cost("25d") + main.Cost("26");
@@ -67,7 +89,11 @@ public static partial class Rules
             if (main.Values.Keys.Any(k => k is "33" or "34" or "37")) throw new InvalidDataException();
         }
         else if (main.Get("33") - main.Get("24c") != main.Zero("34") - main.Zero("37")) throw new InvalidDataException();
+    }
 
+    private void CheckScheduleE(Sheet main, Sheet? income, Sheet[] rentals)
+    {
+        if (Settlement && rentals.Length > 0) CheckRentalLines(rentals);
         var first = rentals.FirstOrDefault();
         decimal net = rentals.Sum(x => "ABC".Sum(c => Math.Max(0, x.Zero(c + "21")) - x.Zero(c + "22")));
         if (net != (first?.Zero("26") ?? 0) ||
@@ -94,16 +120,53 @@ public static partial class Rules
     }
 
 
-    private static decimal Limit(string section, string field) => Data.GetProperty(section).GetProperty(field).GetDecimal();
+    private decimal Limit(string section, string field) => Data.GetProperty(section).GetProperty(field).GetDecimal();
 
-    private static void CheckIncome(Sheet main, Sheet? income, Sheet? family, Sheet[] jobs)
+    private void CheckIncome(Sheet main, Sheet? income, Sheet? family, Sheet[] jobs)
     {
         var status = main.Get("status") switch
         {
             1 => "single", 2 or 5 => "joint", 4 => "head of household", _ => throw new InvalidDataException()
         };
         decimal basis = main.Cost("15");
-        decimal taxable = basis switch
+        if (Settlement && basis < Federal[^1][0])
+        {
+            int column = status switch { "single" => 1, "joint" => 2, _ => 4 };
+            Require(Federal.First(row => basis < row[0])[column] == main.Get("16"));
+        }
+        else
+            Require(ScheduleTax(status, basis) == main.Get("16"));
+
+        var gift = Settlement ? 0 : main.Cost("12f");
+        Require(main.Cost("14") >= main.Cost("12e") + gift + main.Cost(layout.AdditionalDeduction) &&
+            main.Cost("21") >= main.Cost("19") &&
+            main.Zero("34") >= 0 && main.Zero("37") >= 0 && !(main.Has("34") && main.Has("37")));
+        if (income != null)
+            Require(income.Get("10") == income.Get("3") + income.Get("5") && income.Cost("26") >= income.Cost("15"));
+        if (family != null)
+        {
+            Require(family.Cost("5") == family.Cost("4") * Limit("Family", "Child") &&
+                family.Cost("7") == family.Cost("6") * Limit("Family", "Other") &&
+                family.Get("8") == family.Get("5") + family.Get("7") &&
+                family.Get("14") == Math.Min(family.Cost("12"), family.Cost("13")));
+        }
+        foreach (var job in jobs)
+        {
+            decimal Money(decimal n) => Round(n, Settlement && income?.Zero("3") == 0 ? 0 : 2);
+            if (Settlement)
+                Require(job.Cost("2") == job.Get("3") && job.Get("4a") == Money(job.Get("3") * Limit("Payroll", "EarningsFactor")) &&
+                    job.Get("4a") == job.Get("4c") && job.Get("4c") == job.Get("6") && job.Get("6") >= Limit("Payroll", "Minimum"));
+            Require(job.Get("12") == job.Cost("10") + job.Cost("11") &&
+                job.Get("13") == Money(job.Get("12") / 2) &&
+                job.Cost("9") == Math.Max(0, Limit("Payroll", "WageCap") - job.Cost("8d")) &&
+                job.Get("10") == Money(Math.Min(job.Get("9"), job.Cost("6")) * Limit("Payroll", "Social")) &&
+                job.Get("11") == Money(job.Get("6") * Limit("Payroll", "Medicare")));
+        }
+    }
+
+    private decimal ScheduleTax(string status, decimal basis)
+    {
+        decimal taxable = Settlement ? basis : basis switch
         {
             < 5 => 0, < 15 => 10, < 25 => 20,
             < 3000 => decimal.Floor(basis / 25) * 25 + 12.5m,
@@ -120,26 +183,6 @@ public static partial class Rules
             if (top == taxable) break;
             floor = top;
         }
-        Require(Round(regular, basis < 100000 ? 0 : 2) == main.Get("16"));
-        Require(main.Cost("14") >= main.Cost("12e") + main.Cost("12f") + main.Cost("13a") &&
-            main.Cost("21") >= main.Cost("19") && main.Zero("34") >= 0 && main.Zero("37") >= 0 &&
-            !(main.Has("34") && main.Has("37")));
-        if (income != null)
-            Require(income.Get("10") == income.Get("3") + income.Get("5") && income.Cost("26") >= income.Cost("15"));
-        if (family != null)
-        {
-            Require(family.Cost("5") == family.Cost("4") * Limit("Family", "Child") &&
-                family.Cost("7") == family.Cost("6") * Limit("Family", "Other") &&
-                family.Get("8") == family.Get("5") + family.Get("7") &&
-                family.Get("14") == Math.Min(family.Cost("12"), family.Cost("13")));
-        }
-        foreach (var job in jobs)
-        {
-            Require(job.Get("12") == job.Cost("10") + job.Cost("11") &&
-                job.Get("13") == Round(job.Get("12") / 2) &&
-                job.Cost("9") == Math.Max(0, Limit("Payroll", "WageCap") - job.Cost("8d")) &&
-                job.Get("10") == Round(Math.Min(job.Get("9"), job.Cost("6")) * Limit("Payroll", "Social")) &&
-                job.Get("11") == Round(job.Get("6") * Limit("Payroll", "Medicare")));
-        }
+        return Round(regular, !Settlement && basis < 100000 ? 0 : 2);
     }
 }

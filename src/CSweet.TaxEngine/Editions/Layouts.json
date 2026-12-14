@@ -1,0 +1,16 @@
+[
+  {
+    "Year": 2025,
+    "Flow": "settlement",
+    "States": ["CA"],
+    "AdditionalDeduction": "13b",
+    "StateFields": ["wages", "withheld", "estimates", "applied", "extension", "dependents", "taxpayers"]
+  },
+  {
+    "Year": 2026,
+    "Flow": "estimate",
+    "States": ["*"],
+    "AdditionalDeduction": "13a",
+    "StateFields": []
+  }
+]

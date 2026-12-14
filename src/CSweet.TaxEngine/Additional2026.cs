@@ -1,8 +1,8 @@
 namespace CSweet.TaxEngine;
 
-public static partial class Rules
+internal sealed partial class DraftVerifier
 {
-    private static void ReconcileAdditional(Sheet main, Sheet? income, Sheet? s2, Sheet? schedule,
+    private void ReconcileAdditional(Sheet main, Sheet? income, Sheet? s2, Sheet? schedule,
         Sheet? medicare, Sheet? niit, Sheet[] jobs)
     {
         decimal agi = main.Get("11b");
@@ -11,7 +11,7 @@ public static partial class Rules
         {
             if (schedule.Get("1") != agi || schedule.Get("3") != agi + schedule.Cost("2e") ||
                 schedule.Zero("15") + schedule.Zero("27") + schedule.Zero("36") + schedule.Zero("43") != schedule.Cost("44") ||
-                schedule.Get("44") != main.Get("13a")) throw new InvalidDataException();
+                schedule.Get("44") != main.Get(layout.AdditionalDeduction)) throw new InvalidDataException();
             foreach (var (start, end) in new[] { ("9","15"), ("21","27"), ("30","36") })
             {
                 if (!schedule.Has(start, end)) continue;
@@ -32,6 +32,7 @@ public static partial class Rules
                 schedule.Cost("43") != 0 && schedule.Get("43") != schedule.Get("41") &&
                     (status != 2 || schedule.Get("43") != 2 * schedule.Get("41")))) throw new InvalidDataException();
         }
+        else if (Settlement) Require(main.Get(layout.AdditionalDeduction) == 0);
         if (medicare != null)
         {
             decimal M(string key) => medicare.Cost(key);
@@ -58,6 +59,12 @@ public static partial class Rules
         if (s2 == null)
         {
             if (medicare != null || niit != null) throw new InvalidDataException();
+            return;
+        }
+        if (Settlement)
+        {
+            Require(s2.Cost("11") == (medicare?.Get("12") ?? 0) + (medicare?.Get("18") ?? 0) &&
+                s2.Cost("12") == (niit?.Get("17") ?? 0) && s2.Cost("21") == s2.Cost("4") + s2.Get("11") + s2.Get("12"));
             return;
         }
         if (s2.Zero("6") != (niit?.Get("17") ?? 0) || s2.Zero("11") != (medicare?.Get("18") ?? 0) ||

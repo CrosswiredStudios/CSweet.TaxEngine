@@ -1,14 +1,12 @@
-using System.Globalization;
-
 namespace CSweet.TaxEngine;
 
-public static partial class Rules
+internal sealed partial class DraftVerifier
 {
-    private static string State(string row, Sheet main)
+    private string State(string row, Sheet main, Sheet? family)
     {
         if (row.Length > 4096 || row.Split(' ', 5) is not ["CSWEET-STATE/1", var code, var scope, var mode, var payload])
             throw new InvalidDataException();
-        Require(Jurisdictions.Contains(code) && code != "US");
+        Require(code != "US" && Covers(code));
         bool business = main.Kind == "1065";
         Require(business ? scope == "nexus" : scope is "resident" or "nonresident" or "part-year");
         var sheet = Parse(payload);
@@ -18,6 +16,7 @@ public static partial class Rules
             N("due") == Math.Max(0, N("tax") - N("paid")));
         if (mode == "reviewed")
         {
+            Require(!Settlement);
             Require(count == 4 || count == 5 && N("basis") >= 0);
             return code;
         }
@@ -26,6 +25,7 @@ public static partial class Rules
         {
             Require(code == "CA" && business && count == 7);
             decimal revenue = N("revenue"), fee = 0;
+            if (Settlement) Require(revenue == main.Get("1c") && N("paid") == Round(N("paid"), 0));
             int i = 0;
             foreach (var threshold in ca.GetProperty("Floors").EnumerateArray())
             {
@@ -38,12 +38,13 @@ public static partial class Rules
         }
         bool california = code == "CA";
         Require(!business && scope == "resident" && mode == (california ? "california" : "resident") &&
-            count == (california ? 14 : 12) &&
+            count == (california ? 14 + layout.StateFields.Count(sheet.Values.ContainsKey) : 12) &&
             sheet.Get("federal") == (california ? Round(main.Get("11b"), 0) : main.Get("11b")) &&
             N("agi") == sheet.Get("federal") - N("sub") + N("add") &&
             N("basis") == Math.Max(0, N("agi") - N("deduction")) && N("credits") >= 0 && N("other") >= 0);
         if (california)
         {
+            if (Settlement) CheckCalifornia(main, sheet, family);
             Require(N("regular") == CaliforniaTax(main.Get("status"), N("basis")) &&
                 N("health") == Round(Math.Max(0, N("basis") - Limit("California", "HealthThreshold")) * Limit("California", "HealthRate"), 0) &&
                 N("tax") == Math.Max(0, N("regular") - N("credits")) + N("health") + N("other"));
@@ -51,19 +52,26 @@ public static partial class Rules
         return code;
     }
 
-    private static readonly Lazy<decimal[][]> Table = new(() =>
+    private void CheckCalifornia(Sheet main, Sheet state, Sheet? family)
     {
-        var text = Resource("California2026.csv");
-        Require(Digest(text) == Data.GetProperty("California").GetProperty("TableSha256").GetString());
-        return text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => s.Split(',').Select(x => decimal.Parse(x, CultureInfo.InvariantCulture)).ToArray()).ToArray();
-    });
+        decimal N(string key) => state.Cost(key);
+        decimal people = main.Get("status") is 2 or 5 ? 2 : 1;
+        decimal dependents = (family?.Get("4") ?? 0) + (family?.Get("6") ?? 0);
+        Require(N("wages") == Round(main.Cost("1a"), 0) && N("taxpayers") == people && N("dependents") == dependents);
+        decimal payments = state.Has("estimates", "applied", "extension")
+            ? N("estimates") + N("applied") + N("extension") : 0;
+        // The agent keeps raw cents for total payments but displays rounded withholding.
+        Require(N("paid") >= payments && N("withheld") == Round(N("paid") - payments, 0));
+        var ceiling = main.Get("status") switch { 2 or 5 => "JointLimit", 4 => "HeadLimit", _ => "SingleLimit" };
+        Require(N("agi") <= Limit("ResidentDefaults", ceiling) &&
+            N("credits") == people * Limit("ResidentDefaults", "Personal") + dependents * Limit("ResidentDefaults", "Dependent"));
+    }
 
-    private static decimal CaliforniaTax(decimal status, decimal basis)
+    private decimal CaliforniaTax(decimal status, decimal basis)
     {
         Require(basis == Round(basis, 0));
         var (name, col) = status switch { 2 or 5 => ("Joint", 2), 4 => ("Head", 3), _ => ("Default", 1) };
-        if (basis <= 100000) return Table.Value[((int)basis + 49) / 100][col];
+        if (basis <= California[^1][0]) return California.First(row => basis <= row[0])[col];
         var schedule = Data.GetProperty("Resident").GetProperty("CA").GetProperty(name);
         var edges = schedule.GetProperty("Edges");
         int band = edges.EnumerateArray().Count(x => basis > x.GetDecimal());
