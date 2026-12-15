@@ -1,12 +1,14 @@
 # CSweet.TaxEngine
 
-Version 0.2.0 · .NET 10 · synthetic simulation only
+Version 0.2.1 · .NET 10 · synthetic simulation only
 
-This library runs on the submitting device and independently inside the selected filing service. It verifies the numeric review format from TaxPrep 0.29.0, including employee deductions alongside 2025 family credits, rentals and partnership income. The service’s numeric projection excludes the payroll confirmation text and W-2 images. It cannot certify a return's completeness, legal eligibility, identity, authorization or readiness for filing.
+This library runs on the submitting device and independently inside the selected filing service. It verifies the numeric review format from TaxPrep 0.34.0, including employee deductions alongside 2025 family credits, rentals and partnership income. The service’s numeric projection excludes the payroll confirmation text and W-2 images. It cannot certify a return's completeness, legal eligibility, identity, authorization or readiness for filing.
 
 - `DraftReader.Project` checks the annual edition, draft boundaries and selected state. It drops the private narrative, agent messages, aliases and unselected state data.
 - `Rules.Check` parses allowlisted numeric fields, reconciles 1040 and 1065 schedules and K-1 allocations, recomputes ordinary income tax, checks selected family and payroll lines, reviews additional schedules and ties states to the federal numbers. California resident and regular LLC computations get additional checks. Other worksheet totals require independent review. An inconsistent or unsupported case must be resolved locally.
 - `CheckedDraft.Consent` binds the exact lines to a specific operator, account, server-assigned submission, case and federal parent. The digest is a comparison value. It cannot authenticate a taxpayer.
+
+For 2025, Form 1065 line 10 can include whole-dollar payments for services on positive ordinary income. The verifier reconciles Schedule K, each K-1 and the deduction total, including line 21. California addbacks arrive as part of the resident worksheet total. The underlying expense categories, statements and each member's state allocation stay on the device.
 
 ## Shared calculations
 

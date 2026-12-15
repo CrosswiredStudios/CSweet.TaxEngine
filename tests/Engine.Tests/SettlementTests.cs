@@ -69,12 +69,33 @@ public class SettlementTests
     }
 
     [Fact]
+    public void ServicePaymentsAndOtherDeductionsReconcileOnlyOnce()
+    {
+        const string entity = "1065 1a=30000 1b=0 1c=30000 2=0 3=30000 7=0 8=30000 10=3000 16c=0 22=10000 23=20000 K1=20000 K4c=3000 9=0 11=0 12=0 13=5000 14=1000 15=0 17=0 18=0 19=0 20=0 21=1000 K4a=3000 K4b=0";
+        const string first = "K1 1=12000 4c=3000 4a=3000 4b=0", second = "K1 1=8000 4c=0 4a=0 4b=0";
+        var packet = Packet with { Federal = [entity, first, second], State = null };
+        Assert.Equal("1065", Rules.Check(packet).Form);
+        foreach (var bad in new[]
+        {
+            packet with { Federal = [entity.Replace("21=1000", "21=1001"), first, second] },
+            packet with { Federal = [entity, first.Replace("4a=3000", "4a=2000"), second] },
+            packet with { Federal = [entity.Replace("K4a=3000 K4b=0", "K4a=0 K4b=3000"),
+                first.Replace("4a=3000 4b=0", "4a=0 4b=3000"), second] },
+            packet with { Federal = [entity, first.Replace("=3000", "=2999.50"), "K1 1=8000 4c=0.50 4a=0.50 4b=0"] },
+            packet with { Federal = [entity.Replace("=30000", "=9000").Replace("=20000", "=-1000"),
+                first.Replace("=12000", "=-600"), second.Replace("=8000", "=-400")] }
+        })
+            Assert.Throws<InvalidDataException>(() => Rules.Check(bad));
+    }
+
+    [Fact]
     public void ReconcileGenerated2025AgentPacketsWhenProvided()
     {
         if (Environment.GetEnvironmentVariable("CSWEET_TEST_PACKET_2025_DIR") is not { Length: > 0 } directory) return;
         var inputs = Directory.EnumerateFiles(directory, "forms-*25.txt")
             .Where(file => File.ReadAllText(file).Contains("CSWEET-2025/1")).ToArray();
         foreach (string required in new[] { "wages25", "family25", "north25", "south25", "ocr-bank25",
+            "annual-north25", "annual-south25", "annual-household25", "service-north25",
             "workpay25", "tips25", "overtime25", "ocr-workpay25",
             "ocr-estimates25", "ocr-earnings25", "negative-llc25", "high-cents25", "loss-official25" })
             Assert.Contains(inputs, f => Path.GetFileName(f) == $"forms-{required}.txt");

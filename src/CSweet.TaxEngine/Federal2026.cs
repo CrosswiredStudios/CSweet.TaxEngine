@@ -20,13 +20,15 @@ internal sealed partial class DraftVerifier
         if (Settlement)
         {
             // Match the supported whole-dollar ordinary-income or loss worksheet.
+            var services = entity.Cost("10");
             Require(entity.Cost("1a") > entity.Cost("1b") && entity.Get("23") != 0 &&
-                entity.Get("2") == 0 && entity.Get("7") == 0 && entity.Get("10") == 0 &&
-                entity.Get("16c") == 0 && entity.Get("20") == 0 && entity.Get("21") == 0 &&
-                entity.Get("K4a") == 0 && entity.Get("K4b") == 0 &&
+                entity.Get("2") == 0 && entity.Get("7") == 0 && (services == 0 || entity.Get("23") > 0) &&
+                entity.Get("16c") == 0 && entity.Get("20") == 0 &&
+                entity.Get("K4a") == services && entity.Get("K4b") == 0 &&
                 entity.Values.Values.All(value => value == Round(value, 0)) &&
                 members.All(member => Math.Sign(member.Get("1")) == Math.Sign(entity.Get("23")) &&
-                    member.Get("1") == Round(member.Get("1"), 0) && member.Get("4a") == 0 && member.Get("4b") == 0));
+                    member.Get("1") == Round(member.Get("1"), 0) && member.Get("4b") == 0 &&
+                    member.Cost("4a") == Round(member.Get("4a"), 0)));
         }
         if (entity.Has(costs) && costs.Sum(entity.Cost) + entity.Cost("10") + entity.Cost("16c") != entity.Get("22"))
             throw new InvalidDataException();
