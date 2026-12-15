@@ -47,7 +47,8 @@ public static class Rules
 
 internal sealed partial class DraftVerifier
 {
-    private sealed record Layout(int Year, string Flow, string[] States, string AdditionalDeduction, string[] StateFields);
+    private sealed record Layout(int Year, string Flow, string[] States, string AdditionalDeduction, string[] StateFields,
+        string? ShortScheduleSe = null);
     private readonly Layout layout;
     private readonly JsonElement Data;
     private readonly Dictionary<string, string[]> Allowed;
@@ -64,6 +65,7 @@ internal sealed partial class DraftVerifier
     private DraftVerifier(Layout layout)
     {
         this.layout = layout;
+        Require(layout.ShortScheduleSe == null || Settlement && layout.ShortScheduleSe == "signed-nonfarm-v1");
         var source = Annual("Rules", "json");
         Data = JsonSerializer.Deserialize<JsonElement>(source);
         Allowed = JsonSerializer.Deserialize<Dictionary<string, string[]>>(Annual("Fields", "json"))!;

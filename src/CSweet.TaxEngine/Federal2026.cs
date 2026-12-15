@@ -54,7 +54,8 @@ internal sealed partial class DraftVerifier
         var family = Find("8812");
         var income = Find("S1");
         var rentals = sheets.Where(x => x.Kind == "E").ToArray();
-        var jobs = sheets.Where(x => x.Kind is "SE-primary" or "SE-spouse").ToArray();
+        var schedules = sheets.Where(x => x.Kind is "SE-primary" or "SE-spouse").ToArray();
+        var jobs = TaxableSchedules(schedules, income, rentals);
         if (sheets.Any(x => x.Kind is not ("1040" or "8812" or "S1" or "S2" or "E" or "SE-primary" or "SE-spouse" or "8959" or "8960" or "S1A") &&
                 !(Settlement && x.Kind is "8995" or "S3")) ||
             main.Get("status") is not (1 or 2 or 4 or 5) || main.Get("status") != 2 && Find("SE-spouse") != null ||
@@ -72,7 +73,7 @@ internal sealed partial class DraftVerifier
         CheckIncome(main, income, family, jobs);
         ReconcileAdditional(main, income, Find("S2"), Find("S1A"), Find("8959"), Find("8960"), jobs);
         if (Settlement)
-            CheckSettlement(main, family, Find("8995"), Find("S3"), income, jobs);
+            CheckSettlement(main, family, Find("8995"), Find("S3"), income, schedules);
         else
             CheckEstimate(main);
         CheckScheduleE(main, income, rentals);

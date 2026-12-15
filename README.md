@@ -1,6 +1,8 @@
 # CSweet.TaxEngine
 
-Version 0.2.1 · .NET 10 · synthetic simulation only
+Version 0.2.2 · .NET 10 · synthetic simulation only
+
+The 2025 settlement layout opts into `signed-nonfarm-v1` for Schedule SE ending on line 4c. The verifier uses the edition's payroll parameters and reconciles the two net amounts to distinct whole Schedule E rows, including at least one loss for each short schedule. It does not infer tax classification or ownership. The private Finance import must verify these against each K-1, recipient and outside basis before projection. A stopped schedule has no tax or Medicare base and does not reduce the other spouse's amount. Do not enable this option in a later layout until its lines, threshold and earned-income treatment are reviewed and tested.
 
 This library runs on the submitting device and independently inside the selected filing service. It verifies the numeric review format from TaxPrep 0.34.0, including employee deductions alongside 2025 family credits, rentals and partnership income. The service’s numeric projection excludes the payroll confirmation text and W-2 images. It cannot certify a return's completeness, legal eligibility, identity, authorization or readiness for filing.
 

@@ -31,6 +31,25 @@ public class SettlementTests
     }
 
     [Fact]
+    public void ChecksSignedSchedulesBeforeExcludingThemFromTaxAndMedicare()
+    {
+        const string income = "S1 3=0 5=0 10=0 15=0 26=0";
+        const string activity = "E PAg=0 PAh=0 PAi=8000 PAk=0 PBg=0 PBh=0 PBi=0 PBk=8000 32=0 41=0 29ah=0 29ak=8000 29bg=0 29bi=8000 30=8000 31=8000";
+        const string cancel = "SE-primary 2=0 3=0 4a=0 4c=0";
+        const string loss = "SE-spouse 2=-8000 3=-8000 4a=-8000 4c=-8000";
+        ReviewPacket Make(params string[] jobs) => Packet with { Federal = [Wages, income, activity, ..jobs] };
+        Assert.True(Rules.Check(Make(cancel)).Joint);
+        Assert.True(Rules.Check(Make(loss)).Joint);
+        foreach (var bad in new[] { Make(loss.Replace("4c=-8000", "4c=-7388")),
+                Make(loss.Replace("-8000", "-7900")), Make(loss + " 6=0"), Make(loss + " 12=0"),
+                Make(loss.Replace(" 4a=-8000", "")), Make(loss, cancel),
+                Make("SE-primary 2=8000 3=8000 4a=7388 4c=7388"),
+                Make("SE-primary 2=433 3=433 4a=400 4c=400"),
+                Packet with { Federal = [Wages, income, cancel] } })
+            Assert.Throws<InvalidDataException>(() => Rules.Check(bad));
+    }
+
+    [Fact]
     public void BindsHeaderMarkerFooterAndNumericProjection()
     {
         var reply = $"""

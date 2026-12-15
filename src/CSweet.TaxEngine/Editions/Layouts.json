@@ -2,6 +2,7 @@
   {
     "Year": 2025,
     "Flow": "settlement",
+    "ShortScheduleSe": "signed-nonfarm-v1",
     "States": ["CA"],
     "AdditionalDeduction": "13b",
     "StateFields": ["wages", "withheld", "estimates", "applied", "extension", "dependents", "taxpayers"]
