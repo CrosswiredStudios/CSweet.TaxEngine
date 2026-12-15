@@ -75,6 +75,7 @@ public class SettlementTests
         var inputs = Directory.EnumerateFiles(directory, "forms-*25.txt")
             .Where(file => File.ReadAllText(file).Contains("CSWEET-2025/1")).ToArray();
         foreach (string required in new[] { "wages25", "family25", "north25", "south25", "ocr-bank25",
+            "workpay25", "tips25", "overtime25", "ocr-workpay25",
             "ocr-estimates25", "ocr-earnings25", "negative-llc25", "high-cents25", "loss-official25" })
             Assert.Contains(inputs, f => Path.GetFileName(f) == $"forms-{required}.txt");
         foreach (string path in inputs)
@@ -88,6 +89,13 @@ public class SettlementTests
                 Assert.Equal("CA", Rules.Check(ca).Jurisdiction);
                 Assert.Equal(Rules.Check(us).FederalDigest, Rules.Check(ca).FederalDigest);
                 Assert.DoesNotContain("CA-", System.Text.Json.JsonSerializer.Serialize(ca));
+                if (us.Federal.Any(line => line.StartsWith("S1A ")))
+                {
+                    var omitted = us.Federal.Where(line => !line.StartsWith("S1A ")).ToArray();
+                    Assert.Throws<InvalidDataException>(() => Rules.Check(ca with { Federal = omitted }));
+                    var duplicate = us.Federal.Append(us.Federal.Single(line => line.StartsWith("S1A "))).ToArray();
+                    Assert.Throws<InvalidDataException>(() => Rules.Check(us with { Federal = duplicate }));
+                }
             }
             catch (InvalidDataException e) { throw new InvalidDataException(Path.GetFileName(path), e); }
         }
